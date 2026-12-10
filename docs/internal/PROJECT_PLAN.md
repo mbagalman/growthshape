@@ -1,16 +1,48 @@
 # GrowthShape Plan and Tracker
 
-## Project Goal
+> **Historical document.** This file records the MVP decisions and early review
+> cycles that produced v0.1. It is **not** the live status board. Ticket history
+> lives in [TICKETS.md](TICKETS.md) (T-01…T-28 all done). Public behavior and
+> methodology are documented in the [README](../../README.md) and
+> [docs/glossary.md](../glossary.md).
 
-Build a public Python library that compares exponential and logistic growth for a positive, increasing time series and returns approximate model-evidence probabilities with supporting diagnostics.
+## Current status (post-ticket backlog)
+
+- Package identity: `growthshape` on GitHub (`mbagalman/growthshape`).
+- Feature surface for the alpha: four-way model competition (exponential /
+  linear / logistic / power-law diagnostic), AICc default with BIC option,
+  structured indeterminate reasons, bootstrap weight/K intervals, smoothing
+  escape hatch, optional plot helper.
+- Immediate release work: publish to PyPI via the existing Trusted Publishing
+  workflow (`.github/workflows/release.yml`), triggered by a GitHub Release.
+
+### Suggested post-0.1 backlog
+
+- CLI for CSV-driven workflows.
+- Richer sigmoidal families (Gompertz, Richards).
+- Stronger calibration / honesty under `allow_smoothing=True`.
+- Domain priors or hard bounds on carrying capacity `K`.
+- End-to-end tests that fire `signal_disagreement` and noisy `fragile_verdict`.
+- Coverage and typecheck jobs in CI; community files (`CONTRIBUTING`,
+  `SECURITY`, `CITATION.cff`).
+
+## Project Goal (original MVP framing)
+
+Build a public Python library that compares growth shapes for a positive,
+increasing time series and returns approximate model-evidence probabilities
+with supporting diagnostics — preferring `indeterminate` over false certainty.
 
 ## Frozen MVP Decisions
 
 - Library-first release. No CLI in v1.
-- Logistic is the only S-curve proxy in v1.
-- The headline probability is a posterior model weight approximation derived from BIC under a shared log-scale observation model.
-- The result should prefer `indeterminate` over false certainty when evidence is weak or logistic parameters are poorly identified.
-- v1 input contract is intentionally narrow: univariate, finite, positive, nondecreasing data with strictly increasing time.
+- Logistic is the only S-curve proxy mapped to a verdict in v1; power-law is
+  diagnostic-only (`indeterminate` when it wins).
+- Headline probability is a posterior model weight approximation from AICc
+  (default; BIC available) under a shared log-scale observation model.
+- Prefer `indeterminate` when evidence is weak or logistic parameters are
+  poorly identified.
+- v1 input contract is intentionally narrow: univariate, finite, positive,
+  nondecreasing data with strictly increasing time (optional smoothing).
 
 ## Milestone Checklist
 
@@ -23,56 +55,24 @@ Build a public Python library that compares exponential and logistic growth for 
 - [x] Add README, example script, license, and CI workflow
 - [x] Publish repository to GitHub
 - [x] Add package release workflow and first tagged release
-
-## Current Status / Next Actions
-
-- Core MVP implementation is in place in `src/growthshape/`.
-- Tests cover the key statistical and validation paths.
-- Immediate next step: review package metadata one more time, add a release workflow, and decide whether to publish to PyPI after one external review.
+- [ ] First successful PyPI publish
 
 ## Open Questions and Risks
 
-- BIC-derived posterior weights are useful and lightweight, but they are still an approximation to full Bayesian model evidence.
-- Logistic identifiability remains weak in very early-stage data even when the optimizer converges numerically.
-- Real-world series with noise, seasonality, step changes, or short pullbacks are out of scope for v1.
-- The current API intentionally avoids domain-specific priors; that may matter for practical forecasting use cases.
+- AICc/BIC-derived posterior weights are useful and lightweight, but they are
+  still an approximation to full Bayesian model evidence.
+- Logistic identifiability remains weak in very early-stage data even when the
+  optimizer converges numerically.
+- Real-world series with noise, seasonality, step changes, or short pullbacks
+  remain only partially in scope (`allow_smoothing=True` is a limited escape).
+- The API intentionally avoids domain-specific priors; that may matter for
+  practical forecasting use cases.
 
-## Feature Backlog
+## Decision Log (abridged)
 
-- Add a CLI for CSV-driven workflows.
-- Add richer sigmoidal families such as Gompertz or Richards curves.
-- Support robust fitting for mildly non-monotone or noisy growth series.
-- Add plotting helpers and a notebook-based tutorial.
-- Add domain priors or constraint inputs when a carrying-capacity bound is known.
-
-## Code Review Issues
-
-- Resolved on 2026-03-21:
-  - Added `min_points` to `fit_exponential` and `fit_logistic`.
-  - Rejected non-finite priors explicitly.
-  - Unified public wording on the shared log-normal observation model.
-  - Documented the extra BIC parameter count for the observation-noise scale.
-  - Relaxed the logistic lower bound on `K` and improved the midpoint initialization heuristic.
-  - Kept the internal `min_points` guard, but documented why it remains for rolling-window callers.
-  - Split `Diagnostics.fit_warnings` from `Diagnostics.identifiability_warnings`.
-  - Reused shared curve helpers inside forward-chaining forecasts and documented the asymmetric minimum training windows.
-  - Made `ModelFit.fitted_values` read-only by copying and freezing the array.
-  - Added package metadata for PyPI discoverability.
-  - Added `ruff` linting to CI and aligned README development instructions with the CI install flow.
-- Assessed and not changed:
-  - The per-capita regression uses time differences only, so shifting the series origin to zero does not change the reported slope or intercept. A clarifying code comment was added instead of changing the diagnostic.
-
-### Round 2 — open issues (2026-03-21)
-
-- Resolved on 2026-03-21:
-  - Restored the logistic `K` lower bound to remain just above the observed maximum.
-  - Documented `Diagnostics.fit_warnings` in the README and surfaced it in the Quick Start snippet.
-  - Added negative tests to confirm custom `min_points` enforcement.
-  - Verified that the published Git remote matches `https://github.com/mbagalman/growthshape`, so the current `pyproject.toml` URLs are correct.
-
-## Decision Log
-
-- 2026-03-21: Chose a library-first MVP instead of building a CLI first.
-- 2026-03-21: Defined the headline probability as model evidence under explicit assumptions, not as a universal forecast truth score.
-- 2026-03-21: Limited v1 support to exponential vs logistic comparison on positive, nondecreasing series.
-- 2026-03-21: Accepted the first review round, with one per-capita diagnostic note treated as a documentation clarification rather than a behavioral bug.
+- 2026-03-21: Library-first MVP; model evidence under explicit assumptions;
+  narrow positive/nondecreasing input contract.
+- Later tickets: linear and power-law candidates; AICc default; signal-
+  agreement and fragile-verdict gates; smoothing; plot helper; rename from
+  Verge to GrowthShape.
+- See [TICKETS.md](TICKETS.md) for the full per-ticket audit trail.

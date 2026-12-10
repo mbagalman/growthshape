@@ -21,12 +21,12 @@ def test_multi_start_is_never_worse_than_single_start_on_clean_logistic():
 
 
 def test_multi_start_strictly_beats_single_start_on_pathological_partial_S():
-    # K=10000, r=1.0, t0=24 with time in [0, 8], n=12: t0 sits 16 units
-    # past the observed window with a high growth rate. The heuristic's
-    # midpoint is misled enough that single-start lands in a sub-optimal
-    # local minimum; multi-start's K-and-t0 sweep finds the better basin.
-    time = np.linspace(0.0, 8.0, 12)
-    K_true, r_true, t0_true = 10000.0, 1.0, 24.0
+    # K=12, r=3.3, t0=22 with time in [0, 10], n=14: t0 sits 12 units past the
+    # observed window with a steep growth rate. Single-start lands in a
+    # sub-optimal basin; multi-start's K-and-t0 sweep finds a strictly better
+    # log-likelihood.
+    time = np.linspace(0.0, 10.0, 14)
+    K_true, r_true, t0_true = 12.0, 3.3, 22.0
     values = K_true / (1.0 + np.exp(-r_true * (time - t0_true)))
 
     single = fit_logistic(time, values, n_starts=1)

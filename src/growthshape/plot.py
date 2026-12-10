@@ -7,7 +7,7 @@ This module is opt-in and requires matplotlib. Install with::
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -21,6 +21,7 @@ _MODEL_COLOR = {
     "exponential": "tab:blue",
     "linear": "tab:green",
     "logistic": "tab:red",
+    "power_law": "tab:purple",
 }
 
 
@@ -33,13 +34,13 @@ _VERDICT_LABEL = {
 
 
 def plot_growth_analysis(
-    result: "GrowthAnalysis",
-    ax: Optional["Axes"] = None,
+    result: GrowthAnalysis,
+    ax: Axes | None = None,
     *,
     extrapolate_fraction: float = 0.2,
     show_alternatives: bool = True,
-    envelope: Optional[bool] = None,
-) -> "Axes":
+    envelope: bool | None = None,
+) -> Axes:
     """Plot a :class:`GrowthAnalysis` result on a matplotlib ``Axes``.
 
     The figure includes the input data, each candidate model's fitted curve
@@ -89,7 +90,7 @@ def plot_growth_analysis(
 
     # Local imports keep ``growthshape.plot`` importable without matplotlib
     # and avoid a _types -> plot import cycle.
-    from ._fit import exponential_curve, linear_curve, logistic_curve
+    from ._fit import exponential_curve, linear_curve, logistic_curve, power_law_curve
 
     if ax is None:
         _, ax = plt.subplots(figsize=(8, 5))
@@ -107,6 +108,7 @@ def plot_growth_analysis(
         ("exponential", result.exponential_fit, _exponential_y(exponential_curve)),
         ("linear", result.linear_fit, _linear_y(linear_curve)),
         ("logistic", result.logistic_fit, _logistic_y(logistic_curve)),
+        ("power_law", result.power_law_fit, _power_law_y(power_law_curve)),
     )
 
     for name, fit, curve_evaluator in fits_with_curves:
@@ -114,8 +116,10 @@ def plot_growth_analysis(
             continue
         y_grid = curve_evaluator(x_grid_norm, fit.parameters)
         color = _MODEL_COLOR[name]
+        # Power-law is diagnostic-only and never preferred; always draw it as
+        # a faint alternative when alternatives are enabled (or equally with
+        # the other candidates when the verdict is indeterminate).
         if result.is_indeterminate:
-            # No model is preferred; draw all three with equal prominence.
             ax.plot(x_grid, y_grid, color=color, linewidth=1.5, label=name)
         elif name == result.preferred_model:
             ax.plot(
@@ -188,7 +192,11 @@ def _logistic_y(curve):
     return lambda t, p: curve(t, p["K"], p["r"], p["t0"])
 
 
-def _format_title(result: "GrowthAnalysis") -> str:
+def _power_law_y(curve):
+    return lambda t, p: curve(t, p["a"], p["k"])
+
+
+def _format_title(result: GrowthAnalysis) -> str:
     label = _VERDICT_LABEL.get(result.preferred_model, result.preferred_model)
     if result.is_indeterminate:
         return f"GrowthShape: {label} (reason: {result.indeterminate_reason})"

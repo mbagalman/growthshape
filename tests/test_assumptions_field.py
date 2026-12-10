@@ -68,6 +68,7 @@ def test_assumptions_observation_model_is_log_normal_in_v1():
 def test_assumptions_is_immutable():
     # frozen=True dataclass; attempting to reassign a field should raise.
     import dataclasses
+
     import pytest
 
     time, values = _logistic_series()

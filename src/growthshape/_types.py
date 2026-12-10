@@ -1,10 +1,10 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import List, Literal, Mapping, NamedTuple, Optional, Tuple, Union
+from typing import Literal, NamedTuple
 
 import numpy as np
-
 
 # Public type aliases. ``ModelName`` is the set of model identifiers any
 # ModelFit can carry (the four candidate models that compete on BIC/AICc).
@@ -79,7 +79,7 @@ class ModelFit:
     aicc: float
     log_r_squared: float
     converged: bool
-    warnings: Tuple[str, ...] = ()
+    warnings: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         fitted_values = np.array(self.fitted_values, dtype=float, copy=True)
@@ -128,9 +128,9 @@ class Diagnostics:
     signal_agreement: SignalAgreement
     residual_normality_pvalue: float
     residual_autocorr_pvalue: float
-    fit_warnings: Tuple[str, ...] = ()
-    identifiability_warnings: Tuple[str, ...] = ()
-    assumption_warnings: Tuple[str, ...] = ()
+    fit_warnings: tuple[str, ...] = ()
+    identifiability_warnings: tuple[str, ...] = ()
+    assumption_warnings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -159,8 +159,8 @@ class BootstrapIntervals:
     K: Interval
     r: Interval
     t0: Interval
-    horizons: Tuple[float, ...]
-    predicted_intervals: Tuple[Interval, ...]
+    horizons: tuple[float, ...]
+    predicted_intervals: tuple[Interval, ...]
 
 
 @dataclass(frozen=True)
@@ -210,7 +210,7 @@ class AnalysisAssumptions:
 
     criterion: str
     evidence_strength: str
-    candidate_models: Tuple[str, ...]
+    candidate_models: tuple[str, ...]
     observation_model: str
 
 
@@ -224,19 +224,19 @@ class GrowthAnalysis:
     p_power_law: float
     preferred_model: PreferredModel
     is_indeterminate: bool
-    indeterminate_reason: Optional[IndeterminateReason]
+    indeterminate_reason: IndeterminateReason | None
     exponential_fit: ModelFit
     linear_fit: ModelFit
     logistic_fit: ModelFit
     power_law_fit: ModelFit
     diagnostics: Diagnostics
     assumptions: AnalysisAssumptions
-    logistic_intervals: Optional[BootstrapIntervals]
-    weight_intervals: Optional[WeightIntervals]
+    logistic_intervals: BootstrapIntervals | None
+    weight_intervals: WeightIntervals | None
     input_time: np.ndarray
     input_values: np.ndarray
     time_origin: float
-    transform_log: Tuple[str, ...]
+    transform_log: tuple[str, ...]
 
     def __post_init__(self) -> None:
         # Freeze the captured inputs so callers cannot mutate them out from
@@ -263,10 +263,10 @@ class GrowthAnalysis:
         self,
         time,
         *,
-        ci: Optional[float] = 0.9,
+        ci: float | None = 0.9,
         n_boot: int = 200,
-        seed: Optional[int] = 0,
-    ) -> Union[float, np.ndarray, Prediction, List[Prediction]]:
+        seed: int | None = 0,
+    ) -> float | np.ndarray | Prediction | list[Prediction]:
         """Predict the value of the preferred-model fit at one or more times.
 
         ``time`` is interpreted in the same coordinate as the original input

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-from typing import List, Optional
 
 import numpy as np
 import numpy.typing as npt
@@ -33,9 +32,9 @@ def bootstrap_logistic_intervals(
     values: npt.ArrayLike,
     *,
     n_boot: int = 500,
-    horizons: Optional[npt.ArrayLike] = None,
+    horizons: npt.ArrayLike | None = None,
     confidence: float = 0.90,
-    seed: Optional[int] = None,
+    seed: int | None = None,
 ) -> BootstrapIntervals:
     """Pair-bootstrap percentile intervals for the logistic K, r, t0, and predictions.
 
@@ -65,10 +64,10 @@ def bootstrap_logistic_intervals(
     rng = np.random.default_rng(seed)
     n = len(time_norm)
 
-    K_samples: List[float] = []
-    r_samples: List[float] = []
-    t0_samples: List[float] = []
-    pred_samples: List[List[float]] = [[] for _ in range(len(horizons_arr))]
+    K_samples: list[float] = []
+    r_samples: list[float] = []
+    t0_samples: list[float] = []
+    pred_samples: list[list[float]] = [[] for _ in range(len(horizons_arr))]
 
     for _ in range(n_boot):
         idx = rng.integers(0, n, size=n)
@@ -127,8 +126,8 @@ def bootstrap_predictions(
     prediction_times: npt.ArrayLike,
     n_boot: int = 200,
     confidence: float = 0.9,
-    seed: Optional[int] = None,
-) -> List[Interval]:
+    seed: int | None = None,
+) -> list[Interval]:
     """Pair-bootstrap percentile intervals for a single model's predictions.
 
     Resamples ``(time, values)`` with replacement, refits the named model on
@@ -152,7 +151,7 @@ def bootstrap_predictions(
 
     rng = np.random.default_rng(seed)
     n = len(time_norm)
-    pred_samples: List[List[float]] = [[] for _ in range(len(pred_times_norm))]
+    pred_samples: list[list[float]] = [[] for _ in range(len(pred_times_norm))]
 
     for _ in range(n_boot):
         idx = rng.integers(0, n, size=n)
@@ -208,7 +207,7 @@ def bootstrap_model_weights(
     criterion: str = "aicc",
     n_boot: int = 500,
     confidence: float = 0.90,
-    seed: Optional[int] = None,
+    seed: int | None = None,
 ) -> WeightIntervals:
     """Pair-bootstrap percentile intervals for the information-criterion
     posterior weights.
@@ -236,10 +235,18 @@ def bootstrap_model_weights(
     rng = np.random.default_rng(seed)
     n = len(time_norm)
 
-    p_exp_samples: List[float] = []
-    p_lin_samples: List[float] = []
-    p_log_samples: List[float] = []
-    p_pow_samples: List[float] = []
+    p_exp_samples: list[float] = []
+    p_lin_samples: list[float] = []
+    p_log_samples: list[float] = []
+    p_pow_samples: list[float] = []
+
+    warm_start = None
+    if n_boot > 0:
+        base_log_fit = fit_logistic_model(
+            time_norm, values_arr, min_points=_BOOTSTRAP_MIN_POINTS
+        )
+        if base_log_fit.converged and base_log_fit.parameters:
+            warm_start = base_log_fit.parameters
 
     for _ in range(n_boot):
         idx = rng.integers(0, n, size=n)
@@ -250,7 +257,12 @@ def bootstrap_model_weights(
         try:
             exp_fit = fit_exponential_model(t_boot, y_boot, min_points=_BOOTSTRAP_MIN_POINTS)
             lin_fit = fit_linear_model(t_boot, y_boot, min_points=_BOOTSTRAP_MIN_POINTS)
-            log_fit = fit_logistic_model(t_boot, y_boot, min_points=_BOOTSTRAP_MIN_POINTS)
+            log_fit = fit_logistic_model(
+                t_boot,
+                y_boot,
+                min_points=_BOOTSTRAP_MIN_POINTS,
+                warm_start=warm_start,
+            )
             pow_fit = fit_power_law_model(t_boot, y_boot, min_points=_BOOTSTRAP_MIN_POINTS)
         except ValueError:
             continue
@@ -296,7 +308,7 @@ def _four_way_weights(
     prior_linear: float,
     prior_logistic: float,
     prior_power_law: float,
-) -> Optional[tuple]:
+) -> tuple[float, float, float, float] | None:
     """Normalize information-criterion weights across four models. ``score_*``
     is whichever criterion the caller selected (BIC or AICc); the math is
     identical. Returns ``None`` when no model has a finite score."""
@@ -368,7 +380,7 @@ def _validate_weight_priors(*priors: float) -> None:
             raise ValueError("weight priors must be strictly positive")
 
 
-def _percentile_interval(samples: List[float], confidence: float) -> Interval:
+def _percentile_interval(samples: list[float], confidence: float) -> Interval:
     arr = np.asarray(samples, dtype=float)
     arr = arr[np.isfinite(arr)]
     if len(arr) == 0:

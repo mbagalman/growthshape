@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, List
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from ._types import GrowthAnalysis, Interval
@@ -46,10 +46,10 @@ _INDETERMINATE_NOTE = {
 }
 
 
-def format_summary(result: "GrowthAnalysis") -> str:
+def format_summary(result: GrowthAnalysis) -> str:
     """Return a short multi-line verdict suitable for ``print(result)``."""
 
-    lines: List[str] = [_format_verdict_line(result)]
+    lines: list[str] = [_format_verdict_line(result)]
 
     if result.is_indeterminate:
         note = _INDETERMINATE_NOTE.get(result.indeterminate_reason or "")
@@ -72,7 +72,7 @@ def format_summary(result: "GrowthAnalysis") -> str:
     return "\n".join(lines)
 
 
-def _format_verdict_line(result: "GrowthAnalysis") -> str:
+def _format_verdict_line(result: GrowthAnalysis) -> str:
     label = _VERDICT_LABEL.get(result.preferred_model, result.preferred_model)
     if result.is_indeterminate:
         reason = result.indeterminate_reason or "unspecified"
@@ -86,7 +86,7 @@ def _format_verdict_line(result: "GrowthAnalysis") -> str:
     return f"Verdict: {label} ({result.preferred_model}, {confidence:.2f} confidence{ci_suffix})."
 
 
-def _format_confidence_interval(result: "GrowthAnalysis") -> str:
+def _format_confidence_interval(result: GrowthAnalysis) -> str:
     intervals = result.weight_intervals
     if intervals is None or intervals.n_successful == 0:
         return ""
@@ -98,25 +98,25 @@ def _format_confidence_interval(result: "GrowthAnalysis") -> str:
     interval = interval_by_model.get(result.preferred_model)
     if interval is None or not math.isfinite(interval.low) or not math.isfinite(interval.high):
         return ""
-    pct = int(round(intervals.confidence * 100))
+    pct = round(intervals.confidence * 100)
     return f"; {pct}% CI [{interval.low:.2f}, {interval.high:.2f}]"
 
 
-def _format_K_line(K: "Interval") -> str:
+def _format_K_line(K: Interval) -> str:
     return (
         f"Estimated ceiling K ~= {_fmt(K.median)} "
         f"[{_fmt(K.low)}, {_fmt(K.high)}]."
     )
 
 
-def _format_t0_line(t0: "Interval") -> str:
+def _format_t0_line(t0: Interval) -> str:
     return (
         f"Estimated inflection time ~= {_fmt(t0.median)} "
         f"[{_fmt(t0.low)}, {_fmt(t0.high)}]."
     )
 
 
-def _format_diagnostic_line(result: "GrowthAnalysis") -> str:
+def _format_diagnostic_line(result: GrowthAnalysis) -> str:
     diag = result.diagnostics
     parts = [f"Per-capita slope: {diag.per_capita_slope:+.4g}"]
 
@@ -137,7 +137,7 @@ def _format_diagnostic_line(result: "GrowthAnalysis") -> str:
         )
         if forecast.convergence_rate < 1.0:
             line += (
-                f" (converged {int(round(forecast.convergence_rate * 100))}%"
+                f" (converged {round(forecast.convergence_rate * 100)}%"
                 f" of {forecast.n_windows} windows)"
             )
         parts.append(line)
@@ -147,7 +147,7 @@ def _format_diagnostic_line(result: "GrowthAnalysis") -> str:
     return "; ".join(parts) + "."
 
 
-def _format_indeterminate_weights(result: "GrowthAnalysis") -> str:
+def _format_indeterminate_weights(result: GrowthAnalysis) -> str:
     intervals = result.weight_intervals
     if intervals is None or intervals.n_successful == 0:
         return (
@@ -170,7 +170,7 @@ def _format_indeterminate_weights(result: "GrowthAnalysis") -> str:
     )
 
 
-def _should_show_logistic_intervals(result: "GrowthAnalysis") -> bool:
+def _should_show_logistic_intervals(result: GrowthAnalysis) -> bool:
     intervals = result.logistic_intervals
     if intervals is None or intervals.n_successful == 0:
         return False
@@ -182,12 +182,10 @@ def _should_show_logistic_intervals(result: "GrowthAnalysis") -> bool:
     # In an ambiguous_evidence verdict where logistic placed (e.g.) third to
     # an exponential winner, the bootstrap-derived K has no relationship to
     # a real saturation ceiling and is more likely to confuse than inform.
-    if _leading_model_from_weights(result) != "logistic":
-        return False
-    return True
+    return _leading_model_from_weights(result) == "logistic"
 
 
-def _leading_model_from_weights(result: "GrowthAnalysis") -> str:
+def _leading_model_from_weights(result: GrowthAnalysis) -> str:
     weights = {
         "exponential": result.p_exponential,
         "linear": result.p_linear,

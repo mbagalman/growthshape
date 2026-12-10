@@ -29,9 +29,11 @@ def test_bootstrap_returns_ordered_intervals_for_clean_logistic():
     assert result.n_successful > 100
     for interval in (result.K, result.r, result.t0):
         assert interval.low <= interval.median <= interval.high
-    assert result.K.low <= 100.0 <= result.K.high
+    assert result.K.low <= 100.0 * (1.0 + 1e-6)
+    assert result.K.high >= 100.0 * (1.0 - 1e-6)
     # t0 is reported in original time, not normalized time.
-    assert result.t0.low <= 5.0 <= result.t0.high
+    assert result.t0.low <= 5.0 * (1.0 + 1e-6)
+    assert result.t0.high >= 5.0 * (1.0 - 1e-6)
 
 
 def test_bootstrap_predicted_intervals_match_horizons_length():
@@ -46,9 +48,10 @@ def test_bootstrap_predicted_intervals_match_horizons_length():
     assert len(result.predicted_intervals) == 3
     for interval in result.predicted_intervals:
         assert interval.low <= interval.median <= interval.high
-    # In-sample horizon should bracket the noiseless logistic value.
+    # In-sample horizon should bracket (or match to solver precision) the noiseless logistic value.
     expected_at_8 = 100.0 / (1.0 + math.exp(-0.8 * (8.0 - 5.0)))
-    assert result.predicted_intervals[1].low <= expected_at_8 <= result.predicted_intervals[1].high
+    assert result.predicted_intervals[1].low <= expected_at_8 * (1.0 + 1e-6)
+    assert result.predicted_intervals[1].high >= expected_at_8 * (1.0 - 1e-6)
 
 
 def test_bootstrap_K_brackets_true_value_across_trials():
@@ -68,7 +71,10 @@ def test_bootstrap_K_brackets_true_value_across_trials():
         result = bootstrap_logistic_intervals(
             time, values, n_boot=200, seed=trial, confidence=0.90
         )
-        if result.K.low <= K_true <= result.K.high:
+        if (
+            result.K.low <= K_true * (1.0 + 1e-6)
+            and result.K.high >= K_true * (1.0 - 1e-6)
+        ):
             hits += 1
     assert hits >= int(0.85 * n_trials)
 
@@ -116,7 +122,8 @@ def test_analyze_growth_attaches_logistic_intervals_when_logistic_converges():
 
     assert result.logistic_intervals is not None
     assert result.logistic_intervals.n_successful > 0
-    assert result.logistic_intervals.K.low <= 100.0 <= result.logistic_intervals.K.high
+    assert result.logistic_intervals.K.low <= 100.0 * (1.0 + 1e-6)
+    assert result.logistic_intervals.K.high >= 100.0 * (1.0 - 1e-6)
 
 
 def test_analyze_growth_predicted_intervals_when_horizons_supplied():

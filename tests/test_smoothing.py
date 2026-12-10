@@ -39,7 +39,7 @@ def test_smooth_to_monotone_is_idempotent_on_already_monotone_data():
     # plus a strictly-increasing input means the result equals the input
     # for points far from the boundary; the test confirms idempotence in
     # the "median pass changes nothing structurally" sense.
-    time, values = _logistic_series(n=22)
+    _time, values = _logistic_series(n=22)
 
     smoothed = smooth_to_monotone(values, window=3)
 

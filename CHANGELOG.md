@@ -8,7 +8,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 (no changes yet)
 
-## [0.1.0] - 2026-05-08
+## [0.1.1] - 2026-12-10
+
+### Changed
+
+- Logistic fitting now optimizes in `(log(K), r, t0)` with an analytic Jacobian and Jacobian column scaling, with optional warm-starts for bootstrap resamples — same log-normal objective, faster and better-conditioned convergence on exponential-like series.
+- Analytic Jacobians for the exponential and linear least-squares fits.
+- Packaging metadata: PEP 639 license field, broader description/keywords, Changelog URL, and explicit Ruff lint config.
+- `plot_growth_analysis` draws the diagnostic power-law fit alongside exponential, linear, and logistic.
+- README and internal plan docs reconciled with the four-candidate model set (power-law diagnostic) and post-ticket release status.
+
+### Fixed
+
+- Public surfaces no longer refer to the pre-rename `project_verge` / Verge branding.
+
+## [0.1.0] - 2026-12-06
 
 Initial release.
 
@@ -36,7 +50,7 @@ Initial release.
 ### Uncertainty quantification
 
 - Bootstrap percentile intervals on the logistic carrying capacity `K`, growth rate `r`, inflection time `t0`, and predicted values at any user-supplied horizons (`result.logistic_intervals`).
-- Bootstrap percentile intervals on the four-way model weights themselves (`result.weight_intervals`) — the verdict's own headline confidence comes with a confidence interval.
+- Bootstrap percentile intervals on the four-way model weights themselves (`result.weight_intervals`) — computed for all decisive verdicts (and logistic-leading indeterminate results) so the verdict's own headline confidence comes with a confidence interval.
 - A `fragile_verdict` indeterminate gate auto-downgrades verdicts when the weight CI on the leading model is wider than `max_weight_ci_width` (default 0.40), catching cases that pass every other gate but rest on unstable evidence.
 
 ### Diagnostics
@@ -55,7 +69,7 @@ Initial release.
 
 ### Visualization
 
-- Optional `plot_growth_analysis()` helper installable via the `[plot]` extra (`pip install 'growthshape[plot]'`). Single-figure summary with input data, all four fits, the K asymptote when logistic preferred, and a 90% prediction envelope when bootstrap data is available.
+- Optional `plot_growth_analysis()` helper installable via the `[plot]` extra (`pip install 'growthshape[plot]'`). Single-figure summary with input data, fitted curves, the K asymptote when logistic preferred, and a 90% prediction envelope when bootstrap data is available.
 
 ### Documentation and examples
 
@@ -64,7 +78,7 @@ Initial release.
 - `docs/glossary.md` with plain-English definitions for ~30 statistics terms in the API.
 - `docs/calibration.png` reproducible from `examples/calibration.py` (900 seeded synthetic trials).
 - `examples/demo_growth_analysis.py` for synthetic series, `examples/demo_plot.py` for the visualization helper, `examples/world_population.py` for a real-data worked example using UN World Population Prospects estimates from 1750 to 2022.
-- 221 tests covering happy paths, noisy variants, wrong-model graceful behavior, calibration, real-data smoke tests, time-origin invariance, and per-feature unit tests.
+- Tests covering happy paths, noisy variants, wrong-model graceful behavior, calibration, real-data smoke tests, time-origin invariance, input validation, and per-feature unit tests.
 
 ---
 

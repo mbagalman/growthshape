@@ -25,7 +25,6 @@ import numpy as np
 
 from growthshape import analyze_growth
 
-
 HERE = Path(__file__).parent
 DATA_PATH = HERE / "data" / "un_population.csv"
 

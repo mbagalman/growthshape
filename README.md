@@ -4,7 +4,7 @@ GrowthShape answers one focused question about a positive, growing time series:
 
 > **Is there evidence this is leveling off, or evidence it's still going up?**
 
-It compares three candidate trajectories — pure exponential growth, linear growth, and the early part of a logistic S-curve — using posterior model weights from AICc (the default; switchable to BIC via `criterion="bic"`) under a shared log-normal observation model, and returns one of four verdicts:
+It compares four candidate trajectories — pure exponential growth, linear growth, the early part of a logistic S-curve, and a diagnostic-only power-law — using posterior model weights from AICc (the default; switchable to BIC via `criterion="bic"`) under a shared log-normal observation model, and returns one of four verdicts:
 
 - **accelerating** — exponential growth fits best; the rate is increasing
 - **steady** — linear growth fits best; growing at a constant rate, no acceleration and no asymptote in the data
@@ -26,46 +26,30 @@ The "indeterminate" branch is intentional. A real-world series with only a handf
   - `signal_disagreement` — the criterion prefers logistic but the supporting diagnostics (per-capita slope, log-residual curvature, forecast MAE) do not all agree
   - `fragile_verdict` — the criterion favors a single model but the bootstrap CI on its weight is wider than `max_weight_ci_width` (default 0.40), meaning the verdict could swap under resampling
 - A `Diagnostics.signal_agreement` flag set giving the three supporting signals individually, plus `levelling_off_votes` (0–3) for the aggregate.
-- A `weight_intervals` field on the result with bootstrap percentile intervals on `p_exponential`, `p_linear`, and `p_logistic` so the headline confidence number itself comes with a confidence interval.
+- A `weight_intervals` field on the result with bootstrap percentile intervals on `p_exponential`, `p_linear`, `p_logistic`, and `p_power_law` so the headline confidence number itself comes with a confidence interval.
 - Automatic checks of the log-normal observation assumption: Shapiro-Wilk on the leading-model log-residuals and Ljung-Box for serial correlation, with `Diagnostics.residual_normality_pvalue`, `Diagnostics.residual_autocorr_pvalue`, and human-readable `Diagnostics.assumption_warnings` when either p-value drops below 0.05.
 - Supporting diagnostics: per-capita growth slope, log-residual curvature, and forward-chaining one-step forecast error (median + convergence-rate, on `Diagnostics.forecast_exponential` / `forecast_linear` / `forecast_logistic`) for each candidate model.
 
 ## What v1 does not answer
 
 - Whether a real-world process will *actually* saturate. GrowthShape reports the evidence in the data under explicit modeling assumptions, not a guarantee about the future.
-- Verdicts on noisy or non-monotone series. The v1 input contract is intentionally narrow; see *Input Contract* below.
-- A choice between richer S-curve families (Gompertz, Richards, etc.) or richer sub-exponential families (power-law, Gompertz-of-log, etc.). v1 only compares pure exponential, plain linear, and the standard logistic.
+- Automatic verdicts on noisy or non-monotone series under the default input contract. Pass `allow_smoothing=True` to coerce mild noise into the monotone path; see *Input Contract* and *Failure modes* below.
+- A choice between richer S-curve families (Gompertz, Richards, etc.) or a mapped verdict for power-law / other sub-exponential shapes. v1 fits power-law only as a diagnostic competitor; when it wins the result is `indeterminate (reason: power_law_shape)`.
 - A CLI. v1 is library-only.
 
 ## Installation
 
-GrowthShape is not yet published to PyPI; install from the source repository for now.
+```bash
+pip install growthshape            # core (numpy + scipy)
+pip install 'growthshape[plot]'    # with the optional matplotlib helper
+```
 
-To grab the current `main`:
+For local development from the source repository (tests, lint, plotting helper):
 
 ```bash
 git clone https://github.com/mbagalman/growthshape.git
 cd growthshape
-python3 -m pip install -e .
-```
-
-To pin a specific release without cloning:
-
-```bash
-pip install git+https://github.com/mbagalman/growthshape.git@v0.1.0
-```
-
-For local development (tests, lint, plotting helper):
-
-```bash
 python3 -m pip install -e '.[dev]'
-```
-
-When the package is published to PyPI the standard install will become:
-
-```bash
-pip install growthshape            # core
-pip install 'growthshape[plot]'    # with the optional matplotlib helper
 ```
 
 ## Quick Start
@@ -106,12 +90,12 @@ Output:
 Verdict: leveling off (logistic, 1.00 confidence; 90% CI [1.00, 1.00]).
 Estimated ceiling K ~= 120 [120, 120].
 Estimated inflection time ~= 6 [6, 6].
-Per-capita slope: -0.0075; forecast log-MAE median (logistic): 2.22e-16.
+Per-capita slope: -0.0075; forecast log-MAE median (logistic): 7.52e-13.
 
-Verdict: accelerating (exponential, 1.00 confidence).
+Verdict: accelerating (exponential, 1.00 confidence; 90% CI [1.00, 1.00]).
 Per-capita slope: +1.055e-18; forecast log-MAE median (exponential): 0.
 
-Verdict: steady (linear, 1.00 confidence).
+Verdict: steady (linear, 1.00 confidence; 90% CI [1.00, 1.00]).
 Per-capita slope: -0.0141; forecast log-MAE median (linear): 0.
 
 Verdict: indeterminate (reason: logistic_unidentifiable).
@@ -121,7 +105,7 @@ Estimated inflection time ~= 12 [12, 12].
 Per-capita slope: -0.002307; posterior weights: exponential 0.00 [0.00, 0.00], linear 0.00 [0.00, 0.00], logistic 1.00 [1.00, 1.00], power-law 0.00 [0.00, 0.00].
 ```
 
-The bootstrap intervals look implausibly tight here because the demo inputs are perfectly clean synthetic curves; on real noisy data they widen to reflect the true sampling uncertainty in the fit. The verdict-line CI (e.g. `90% CI [1.00, 1.00]`) is a percentile interval on the winning posterior weight itself — a wide CI here means the headline confidence is fragile under resampling. The `accelerating` and `steady` cases show no CI because bootstrap is gated to run only when the logistic verdict is the focus or the result is indeterminate. For programmatic access rather than a printed summary, every value in the rendered output is also a typed attribute on `GrowthAnalysis` — `p_exponential`, `p_linear`, `p_logistic`, `preferred_model`, `is_indeterminate`, `indeterminate_reason`, `logistic_intervals.K`, `weight_intervals.p_logistic`, etc.
+The bootstrap intervals look implausibly tight here because the demo inputs are perfectly clean synthetic curves; on real noisy data they widen to reflect the true sampling uncertainty in the fit. The verdict-line CI (e.g. `90% CI [1.00, 1.00]`) is a percentile interval on the winning posterior weight itself — a wide CI here means the headline confidence is fragile under resampling (and triggers `indeterminate (reason: fragile_verdict)`). Logistic parameter intervals (`K`, `t0`) are computed only when the logistic model leads and fits reasonably well, so `accelerating` and `steady` verdicts omit `K` and `t0` while still checking weight stability. For programmatic access rather than a printed summary, every value in the rendered output is also a typed attribute on `GrowthAnalysis` — `p_exponential`, `p_linear`, `p_logistic`, `preferred_model`, `is_indeterminate`, `indeterminate_reason`, `logistic_intervals.K`, `weight_intervals.p_logistic`, etc.
 
 ## Predicting future values
 
@@ -145,7 +129,7 @@ Install the optional plotting extra:
 pip install 'growthshape[plot]'
 ```
 
-Then `plot_growth_analysis(result)` produces a single-figure summary — data, all three fitted curves (the preferred model bold, the others as faint dashed lines for comparison), the carrying-capacity asymptote `K` when logistic is preferred, a 90% bootstrap prediction envelope when uncertainty data is available, and a title that mirrors the verdict line.
+Then `plot_growth_analysis(result)` produces a single-figure summary — data, all four fitted curves (the preferred model bold, the others as faint dashed lines for comparison; power-law is always drawn as a diagnostic alternative), the carrying-capacity asymptote `K` when logistic is preferred, a 90% bootstrap prediction envelope when uncertainty data is available, and a title that mirrors the verdict line.
 
 ```python
 import matplotlib.pyplot as plt
@@ -156,11 +140,11 @@ plt.tight_layout()
 plt.show()
 ```
 
-Pass an existing `ax` to compose with other axes; pass `extrapolate_fraction=0` to plot only the observed range; pass `envelope=False` to suppress the envelope (or `envelope=True` to force a fresh bootstrap when none is cached on the result). A runnable example lives at [examples/demo_plot.py](examples/demo_plot.py).
+Pass an existing `ax` to compose with other axes; pass `extrapolate_fraction=0` to plot only the observed range; pass `envelope=False` to suppress the envelope (or `envelope=True` to force a fresh bootstrap when none is cached on the result). A runnable example lives at [examples/demo_plot.py](https://github.com/mbagalman/growthshape/blob/main/examples/demo_plot.py).
 
 ## Worked example: world population
 
-[examples/world_population.py](examples/world_population.py) runs GrowthShape on world-population estimates at milestone years from 1750 through 2022 ([data file](examples/data/un_population.csv), drawn from the UN World Population Prospects 2022 revision plus standard pre-1950 historical estimates). The script is deliberately set up to compare two analysis windows on the *same* dataset, because GrowthShape's verdict is a function of what data you give it — not a universal claim about the future:
+[examples/world_population.py](https://github.com/mbagalman/growthshape/blob/main/examples/world_population.py) runs GrowthShape on world-population estimates at milestone years from 1750 through 2022 ([data file](https://github.com/mbagalman/growthshape/blob/main/examples/data/un_population.csv), drawn from the UN World Population Prospects 2022 revision plus standard pre-1950 historical estimates). The script is deliberately set up to compare two analysis windows on the *same* dataset, because GrowthShape's verdict is a function of what data you give it — not a universal claim about the future:
 
 ```
 ============================================================
@@ -168,7 +152,7 @@ Full history (1750-2022)
 ============================================================
 Verdict: indeterminate (reason: ambiguous_evidence).
 Posterior weights are too close to call between the candidate models.
-Per-capita slope: +0.0008194; posterior weights: exponential 0.88 [0.88, 0.88], linear 0.00 [0.00, 0.00], logistic 0.12 [0.12, 0.12], power-law 0.00 [0.00, 0.00].
+Per-capita slope: +0.0008194; posterior weights: exponential 0.88, linear 0.00, logistic 0.12, power-law 0.00.
 
 ============================================================
 Post-1950 only (demographic transition window)
@@ -217,7 +201,7 @@ Below the threshold the verdict is forced to `indeterminate (reason: ambiguous_e
 
 `min_relative_range` is an up-front scope check: data is rejected with `ValueError` if `(max(values) - min(values)) / max(values)` falls below this threshold. The default `0.01` rejects series that span less than 1% of their maximum — there's no real growth signal in such data and GrowthShape's growth-vs-leveling-off question is ill-posed on it. Pass `0` to disable the check; pass a larger value to require a more substantial growth signal before fitting.
 
-`horizons`, `n_boot`, `bootstrap_confidence`, and `bootstrap_seed` control a pair-bootstrap that fills `GrowthAnalysis.logistic_intervals` with percentile intervals for the logistic `K`, `r`, and `t0`, plus one prediction interval per supplied horizon (in the original time coordinate). The bootstrap runs only when it is actually informative — when the logistic is the preferred model or the verdict is indeterminate — because the optimizer is unidentified on data that is clearly exponential and a bootstrap there would just be expensive decoration. Pass `n_boot=0` to skip the bootstrap entirely.
+`horizons`, `n_boot`, `bootstrap_confidence`, and `bootstrap_seed` control pair-bootstrapping. When `n_boot > 0`, `GrowthAnalysis.logistic_intervals` (percentile intervals for `K`, `r`, `t0`, and any supplied horizons in the original time coordinate) is computed whenever the logistic model leads and passes the fit-quality floor; `GrowthAnalysis.weight_intervals` (percentile intervals for the four-way posterior weights, backing the `fragile_verdict` gate) is computed for all decisive verdicts and logistic-leading indeterminate results. Pass `n_boot=0` to skip bootstrapping entirely.
 
 `GrowthAnalysis.diagnostics.fit_warnings` contains optimizer or fit-process warnings; `GrowthAnalysis.diagnostics.identifiability_warnings` contains interpretation warnings specific to whether the logistic bend is actually identified by the observed window; `GrowthAnalysis.diagnostics.assumption_warnings` contains warnings from the log-normal residual checks (Shapiro-Wilk normality and Ljung-Box autocorrelation tests on the leading-model log-residuals). The assumption checks are automatically skipped when residuals are at the floating-point floor (clean synthetic inputs), so they do not over-fire on optimizer noise.
 
@@ -251,9 +235,9 @@ Version 1 assumes:
 
 The headline number after a verdict — `(logistic, 0.95 confidence)` and similar — is the BIC/AICc-derived posterior weight on the winning model. For that number to mean what it says, the empirical accuracy at any given confidence level should approximately match: at 0.90 predicted confidence, GrowthShape should be right about 90% of the time.
 
-[examples/calibration.py](examples/calibration.py) generates calibration evidence by running 900 seeded synthetic trials (300 each from logistic / exponential / linear, with random parameters and multiplicative log-normal noise at sigma in [0, 0.10], routed through `allow_smoothing=True`), recording the predicted model and its weight, and binning by confidence to compute empirical accuracy. The result, saved to [docs/calibration.png](docs/calibration.png):
+[examples/calibration.py](https://github.com/mbagalman/growthshape/blob/main/examples/calibration.py) generates calibration evidence by running 900 seeded synthetic trials (300 each from logistic / exponential / linear, with random parameters and multiplicative log-normal noise at sigma in [0, 0.10], routed through `allow_smoothing=True`), recording the predicted model and its weight, and binning by confidence to compute empirical accuracy. The result, saved to [docs/calibration.png](https://github.com/mbagalman/growthshape/blob/main/docs/calibration.png):
 
-![GrowthShape calibration plot](docs/calibration.png)
+![GrowthShape calibration plot](https://raw.githubusercontent.com/mbagalman/growthshape/main/docs/calibration.png)
 
 Reading the plot:
 
@@ -274,7 +258,7 @@ GrowthShape's input contract is intentionally narrow and its candidate model spa
 
 **Signature.** Series shaped like `y ∝ t^k` for some `k > 0` — cubic, square-root, anything that is not pure exponential, linear, or sigmoid.
 
-**Library response.** GrowthShape fits a power-law candidate (`y = a · (t + 1)^k`) alongside the three primary models. When the criterion picks power-law as the leading shape, the verdict is forced to `indeterminate (reason: power_law_shape)`, since v1's verdict surface (still growing / steady / leveling off) has no clean answer for power-law growth. A cubic series like `y = t**3` returns `indeterminate (reason: power_law_shape)` at the default `min_fit_quality`.
+**Library response.** GrowthShape fits a power-law candidate (`y = a · (t + 1)^k`) alongside the three primary models. When the criterion picks power-law as the leading shape, the verdict is forced to `indeterminate (reason: power_law_shape)`, since v1's verdict surface (accelerating / steady / leveling off) has no clean answer for power-law growth. A cubic series like `y = t**3` returns `indeterminate (reason: power_law_shape)` at the default `min_fit_quality`.
 
 **Mitigation.** None needed: at the default threshold the library now flags power-law growth honestly rather than misclassifying it as logistic. If you want the underlying power-law fit, it lives at `result.power_law_fit` and the weight at `result.p_power_law`.
 
@@ -282,7 +266,7 @@ GrowthShape's input contract is intentionally narrow and its candidate model spa
 
 **Signature.** A series with one or more abrupt changes — for example, flat for half the window followed by exponential growth.
 
-**Library response.** Triggers `indeterminate (reason: neither_model_fits)` even at the default threshold, because none of the three candidates can capture the discontinuity: log-space R² lands around 0.55–0.77 for all of them.
+**Library response.** Triggers `indeterminate (reason: neither_model_fits)` even at the default threshold, because none of the four candidates can capture the discontinuity: log-space R² lands around 0.55–0.77 for all of them.
 
 **Mitigation.** None within v1. Subset the data to a single regime and re-analyze, or wait for change-point support.
 
@@ -349,11 +333,11 @@ The reported confidence is the posterior model weight of the winning model, appr
 - conditioned on the log-normal observation model
 - approximate, because the information criterion is used as a tractable proxy for full Bayesian model evidence
 
-They should be read as model-comparison evidence, not as a universal forecast probability that a real-world process must (or must not) plateau. The v1 model space is narrow on purpose; the [TICKETS](docs/internal/TICKETS.md) backlog tracks planned extensions to richer S-curve families.
+They should be read as model-comparison evidence, not as a universal forecast probability that a real-world process must (or must not) plateau. The v1 model space is narrow on purpose; the [TICKETS](https://github.com/mbagalman/growthshape/blob/main/docs/internal/TICKETS.md) backlog tracks planned extensions to richer S-curve families.
 
 Bootstrap intervals on `K`, `t0`, and prediction horizons are pair-bootstrap percentile intervals at the configured confidence level (default 90%). They quantify how much the logistic fit moves under resampling. A wide interval when the logistic is the preferred verdict is a load-bearing honesty signal — it means the data does not yet pin down where the plateau is — not a bug.
 
-Plain-English definitions for the statistics terms used here — *posterior weight, BIC vs AICc, log-normal observation model, identifiability, carrying capacity, indeterminate*, and a couple dozen others — live in [docs/glossary.md](docs/glossary.md).
+Plain-English definitions for the statistics terms used here — *posterior weight, BIC vs AICc, log-normal observation model, identifiability, carrying capacity, indeterminate*, and a couple dozen others — live in [docs/glossary.md](https://github.com/mbagalman/growthshape/blob/main/docs/glossary.md).
 
 ## Repository Layout
 

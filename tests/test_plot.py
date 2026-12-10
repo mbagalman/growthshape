@@ -121,6 +121,22 @@ def test_plot_handles_indeterminate_without_envelope_or_preferred_label():
         assert not any("preferred" in label for label in labels)
         # Title mentions the indeterminate reason.
         assert "indeterminate" in ax.get_title().lower()
+        # All four candidates are drawn when the verdict is indeterminate.
+        assert "power_law" in labels
+    finally:
+        plt.close(fig)
+
+
+def test_plot_includes_power_law_as_alternative():
+    time, values = _logistic_series(n=20)
+    result = analyze_growth(time, values, n_boot=0)
+    assert result.preferred_model == "logistic"
+
+    fig, ax = plt.subplots()
+    try:
+        plot_growth_analysis(result, ax=ax, show_alternatives=True)
+        labels = [text.get_text() for text in ax.get_legend().get_texts()]
+        assert "power_law" in labels
     finally:
         plt.close(fig)
 

@@ -67,13 +67,13 @@ def test_clean_logistic_does_not_fire_fragile_verdict_at_default_threshold():
     assert result.indeterminate_reason is None
 
 
-# An end-to-end "gate fires" test is intentionally NOT included here. v1's
-# strict-monotone input contract produces bootstrap CIs of width exactly 0.0
-# on clean logistic data (every resample fits perfectly), so the gate has
-# nothing to act on regardless of how aggressively we lower
-# ``max_weight_ci_width``. The gate is designed for noisier real-world inputs
-# that the v1 contract does not yet allow; once T-15 (smoothing / noise
-# tolerance) lands, the firing path becomes reachable end-to-end.
+# An end-to-end "gate fires" test is intentionally NOT included here. Clean
+# monotone logistic data produces bootstrap CIs of width ~0 (every resample
+# fits perfectly), so the gate has nothing to act on regardless of how
+# aggressively we lower ``max_weight_ci_width``. A noisy
+# ``allow_smoothing=True`` E2E case is deferred: smoothing admits the
+# inputs, but a stable seed that reliably fires ``fragile_verdict`` (and
+# not an earlier indeterminate reason) still needs to be pinned down.
 
 
 def test_fragile_verdict_does_not_override_other_indeterminate_reasons():

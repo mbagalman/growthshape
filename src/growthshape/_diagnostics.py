@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import math
-from typing import Callable, NamedTuple, Tuple
+from collections.abc import Callable
+from typing import NamedTuple
 
 import numpy as np
 from scipy import stats
@@ -156,7 +157,7 @@ def _residual_curvature_score(time: np.ndarray, values: np.ndarray) -> _Curvatur
 
 def _check_log_normal_assumptions(
     values: np.ndarray, fitted_values: np.ndarray
-) -> Tuple[float, float]:
+) -> tuple[float, float]:
     """Test the leading model's log-residuals against the package's stated
     log-normal observation assumption.
 
@@ -186,7 +187,7 @@ def _check_log_normal_assumptions(
         try:
             _, normality_p_raw = stats.shapiro(residuals)
             normality_p = float(normality_p_raw)
-        except Exception:
+        except (ValueError, FloatingPointError, RuntimeError):
             normality_p = nan
 
     autocorr_p = nan
@@ -194,7 +195,7 @@ def _check_log_normal_assumptions(
     if n > h + 1:
         try:
             autocorr_p = _ljung_box_pvalue(residuals, h)
-        except Exception:
+        except (ValueError, FloatingPointError, RuntimeError):
             autocorr_p = nan
 
     return normality_p, autocorr_p
@@ -227,7 +228,7 @@ def _build_assumption_warnings(
     autocorr_p: float,
     *,
     leading_model_name: str,
-) -> Tuple[str, ...]:
+) -> tuple[str, ...]:
     """Format human-readable warnings when log-normal assumption tests fail."""
 
     warnings: list = []
@@ -330,10 +331,7 @@ def _forward_chaining_diagnostic(
         errors.append(error)
         n_converged += 1
 
-    if errors:
-        median_log_error = float(np.median(errors))
-    else:
-        median_log_error = float("nan")
+    median_log_error = float(np.median(errors)) if errors else float("nan")
     convergence_rate = (n_converged / n_attempted) if n_attempted > 0 else 0.0
     return ForecastDiagnostic(
         median_log_error=median_log_error,
@@ -346,7 +344,7 @@ def _logistic_identifiability_warnings(
     time: np.ndarray,
     values: np.ndarray,
     logistic_fit: ModelFit,
-) -> Tuple[str, ...]:
+) -> tuple[str, ...]:
     if not logistic_fit.parameters:
         return ("Logistic parameters were not identified.",)
 

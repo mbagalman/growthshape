@@ -52,10 +52,11 @@ def test_summary_for_clear_logistic_includes_K_and_inflection_intervals():
     assert "logistic" in summary
     assert "Estimated ceiling K" in summary
     assert "Estimated inflection time" in summary
-    # The estimated ceiling should bracket the true K.
+    # The estimated ceiling should bracket (or match to solver precision) the true K.
     intervals = result.logistic_intervals
     assert intervals is not None
-    assert intervals.K.low <= 100.0 <= intervals.K.high
+    assert intervals.K.low <= 100.0 * (1.0 + 1e-6)
+    assert intervals.K.high >= 100.0 * (1.0 - 1e-6)
 
 
 def test_summary_for_early_logistic_marks_indeterminate_with_reason():

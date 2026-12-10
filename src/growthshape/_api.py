@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import math
-from typing import Optional
 
 import numpy as np
 import numpy.typing as npt
@@ -90,10 +89,10 @@ def analyze_growth(
     smoothing_window: int = 3,
     n_starts: int = 8,
     min_relative_range: float = 0.01,
-    horizons: Optional[npt.ArrayLike] = None,
+    horizons: npt.ArrayLike | None = None,
     n_boot: int = 500,
     bootstrap_confidence: float = 0.90,
-    bootstrap_seed: Optional[int] = None,
+    bootstrap_seed: int | None = None,
 ) -> GrowthAnalysis:
     _validate_priors(prior_exponential, prior_linear, prior_logistic, prior_power_law)
     _validate_fit_quality(min_fit_quality)
@@ -183,7 +182,7 @@ def analyze_growth(
     # signal-disagreement gates apply only when a non-power-law model leads.
     # Only one reason is reported even when several apply.
     if all_fits_poor:
-        indeterminate_reason: Optional[str] = "neither_model_fits"
+        indeterminate_reason: str | None = "neither_model_fits"
     elif leading_model == "power_law":
         indeterminate_reason = "power_law_shape"
     elif winning_weight < winning_weight_threshold:
@@ -318,7 +317,7 @@ def _posterior_model_weights(
 
 def _verdict_is_fragile(
     leading_model: str,
-    weight_intervals: Optional[WeightIntervals],
+    weight_intervals: WeightIntervals | None,
     max_width: float,
 ) -> bool:
     """Return True when the bootstrap CI on the leading model's weight is too wide.
