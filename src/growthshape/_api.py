@@ -12,8 +12,8 @@ from ._fit import (
     fit_logistic_model,
     fit_power_law_model,
     prepare_inputs,
-    smooth_to_monotone,
 )
+from ._irregular import IrregularityReport, resolve_irregular_inputs
 from ._types import (
     AnalysisAssumptions,
     GrowthAnalysis,
@@ -22,6 +22,10 @@ from ._types import (
     WeightIntervals,
 )
 from ._uncertainty import bootstrap_logistic_intervals, bootstrap_model_weights
+
+# When tolerate-mode transforms are active, fragility trips sooner than the
+# user-facing default so noisy admissions do not quietly overclaim.
+_TOLERATE_MAX_WEIGHT_CI_WIDTH = 0.30
 
 
 def fit_exponential(
@@ -85,7 +89,8 @@ def analyze_growth(
     max_weight_ci_width: float = 0.40,
     criterion: str = "aicc",
     evidence_strength: str = "strong",
-    allow_smoothing: bool = False,
+    irregular: str = "error",
+    allow_smoothing: bool | None = None,
     smoothing_window: int = 3,
     n_starts: int = 8,
     min_relative_range: float = 0.01,
@@ -102,33 +107,49 @@ def analyze_growth(
     _validate_n_starts(n_starts)
     _validate_min_relative_range(min_relative_range)
     _validate_bootstrap_options(n_boot, bootstrap_confidence)
+    irregular_mode = _resolve_irregular_mode(irregular, allow_smoothing)
     winning_weight_threshold = _evidence_strength_threshold(evidence_strength)
 
-    # Optional pre-fit smoothing for noisy real-world data. The smoother runs
-    # before prepare_inputs, so ``values`` and ``input_values_array`` below
-    # both reflect the smoothed series; this is the array predict() and
-    # plot() will see, since it's what was actually fit.
-    transform_log = []
+    transform_log: list[str] = []
+    irregularity: IrregularityReport | None = None
+    require_nondecreasing = True
+    time_for_fitting = time
     values_for_fitting = values
-    if allow_smoothing:
-        smoothed = smooth_to_monotone(values, window=smoothing_window)
-        values_for_fitting = smoothed
-        transform_log.append(
-            f"Pre-fit rolling-median smoothing (window={smoothing_window}) "
-            f"with cumulative-max applied to enforce the nondecreasing contract."
+    forced_indeterminate_reason: str | None = None
+
+    if irregular_mode == "tolerate":
+        prep = resolve_irregular_inputs(
+            time,
+            values,
+            min_points=min_points,
+            min_relative_range=min_relative_range,
+            smoothing_window=smoothing_window,
         )
+        time_for_fitting = prep.time
+        values_for_fitting = prep.values
+        irregularity = prep.report
+        require_nondecreasing = prep.require_nondecreasing
+        transform_log.extend(prep.report.transform_log)
+        if prep.report.action == "indeterminate":
+            forced_indeterminate_reason = prep.report.indeterminate_reason
 
     normalized_time, normalized_values = prepare_inputs(
-        time,
+        time_for_fitting,
         values_for_fitting,
         min_points=min_points,
         min_relative_range=min_relative_range,
+        require_nondecreasing=require_nondecreasing,
     )
     # ``prepare_inputs`` has validated that ``time`` is a finite, length-matched,
     # strictly-increasing 1-D sequence, so taking ``[0]`` after the fact is safe.
-    time_origin = float(np.asarray(time, dtype=float)[0])
-    input_time_array = np.asarray(time, dtype=float)
+    time_origin = float(np.asarray(time_for_fitting, dtype=float)[0])
+    input_time_array = np.asarray(time_for_fitting, dtype=float)
     input_values_array = np.asarray(values_for_fitting, dtype=float)
+    effective_max_weight_ci_width = (
+        min(max_weight_ci_width, _TOLERATE_MAX_WEIGHT_CI_WIDTH)
+        if irregular_mode == "tolerate"
+        else max_weight_ci_width
+    )
 
     exponential_fit = fit_exponential_model(normalized_time, normalized_values, min_points=min_points)
     linear_fit = fit_linear_model(normalized_time, normalized_values, min_points=min_points)
@@ -176,13 +197,13 @@ def analyze_growth(
     )
     logistic_poorly_identified = len(diagnostics.identifiability_warnings) > 0
 
-    # Reason precedence: an absolute fit-quality failure dominates everything;
-    # a winning power-law shape (which has no clean verdict in v1) dominates
-    # the relative ambiguity check; the logistic-only identifiability and
-    # signal-disagreement gates apply only when a non-power-law model leads.
-    # Only one reason is reported even when several apply.
-    if all_fits_poor:
-        indeterminate_reason: str | None = "neither_model_fits"
+    # Reason precedence: irregularity-forced refuses first (detection before
+    # model competition); then fit-quality / power-law / ambiguity /
+    # logistic-only gates. Only one reason is reported even when several apply.
+    if forced_indeterminate_reason is not None:
+        indeterminate_reason: str | None = forced_indeterminate_reason
+    elif all_fits_poor:
+        indeterminate_reason = "neither_model_fits"
     elif leading_model == "power_law":
         indeterminate_reason = "power_law_shape"
     elif winning_weight < winning_weight_threshold:
@@ -202,6 +223,7 @@ def analyze_growth(
         evidence_strength=evidence_strength,
         candidate_models=("exponential", "linear", "logistic", "power_law"),
         observation_model="log_normal",
+        irregular=irregular_mode,
     )
 
     # Bootstrap for the logistic parameters is only informative when the logistic
@@ -210,18 +232,15 @@ def analyze_growth(
     # the resulting CI is meaningless decoration that costs extra time.
     bootstrap_logistic = leading_model == "logistic" and not all_fits_poor
     if logistic_fit.converged and n_boot > 0 and bootstrap_logistic:
-        # Bootstrap uses the smoothed values when smoothing was applied, so
-        # the resampled fits live in the same coordinate system as the main
-        # analysis. Otherwise the weight CIs would be computed on noisy raw
-        # data while the headline fits sit on the smoothed series, and the
-        # two would disagree.
+        # Bootstrap uses the same prepared series the headline fits used.
         logistic_intervals = bootstrap_logistic_intervals(
-            time,
+            time_for_fitting,
             values_for_fitting,
             n_boot=n_boot,
             horizons=horizons,
             confidence=bootstrap_confidence,
             seed=bootstrap_seed,
+            require_nondecreasing=require_nondecreasing,
         )
     else:
         logistic_intervals = None
@@ -232,7 +251,7 @@ def analyze_growth(
     bootstrap_weights = (not is_indeterminate) or bootstrap_logistic
     if n_boot > 0 and bootstrap_weights:
         weight_intervals = bootstrap_model_weights(
-            time,
+            time_for_fitting,
             values_for_fitting,
             prior_exponential=prior_exponential,
             prior_linear=prior_linear,
@@ -242,6 +261,7 @@ def analyze_growth(
             n_boot=n_boot,
             confidence=bootstrap_confidence,
             seed=bootstrap_seed,
+            require_nondecreasing=require_nondecreasing,
         )
     else:
         weight_intervals = None
@@ -251,7 +271,7 @@ def analyze_growth(
     # Only downgrades verdicts that were otherwise decisive; once-indeterminate
     # results keep their structured reason.
     if not is_indeterminate and _verdict_is_fragile(
-        leading_model, weight_intervals, max_weight_ci_width
+        leading_model, weight_intervals, effective_max_weight_ci_width
     ):
         indeterminate_reason = "fragile_verdict"
         is_indeterminate = True
@@ -277,6 +297,7 @@ def analyze_growth(
         input_values=input_values_array,
         time_origin=time_origin,
         transform_log=tuple(transform_log),
+        irregularity=irregularity,
     )
 
 
@@ -365,6 +386,23 @@ def _signals_disagree_with_logistic_verdict(
     if leading_model != "logistic":
         return False
     return agreement.levelling_off_votes < 2
+
+
+def _resolve_irregular_mode(irregular: str, allow_smoothing: bool | None) -> str:
+    """Resolve ``irregular`` with the deprecated ``allow_smoothing`` shim."""
+
+    if irregular not in ("error", "tolerate"):
+        raise ValueError("irregular must be 'error' or 'tolerate'")
+    if allow_smoothing is None:
+        return irregular
+    if allow_smoothing and irregular == "error":
+        return "tolerate"
+    if (not allow_smoothing) and irregular == "tolerate":
+        raise ValueError(
+            "conflicting irregular / allow_smoothing arguments: "
+            f"irregular={irregular!r} vs allow_smoothing={allow_smoothing!r}"
+        )
+    return irregular
 
 
 def _validate_priors(*priors: float) -> None:

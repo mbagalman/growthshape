@@ -14,25 +14,18 @@ ArrayPair = tuple[np.ndarray, np.ndarray]
 _TINY = np.finfo(float).tiny
 
 
-def smooth_to_monotone(
+def rolling_median(
     values: npt.ArrayLike,
     *,
     window: int = 3,
 ) -> np.ndarray:
-    """Rolling-median smoother followed by cumulative-max enforcement.
+    """Centered rolling-median denoise (same length as input).
 
-    The rolling median dampens small noisy excursions; the cumulative-max
-    pass guarantees the result satisfies GrowthShape's nondecreasing input
-    contract. The combination is parameter-free aside from ``window``,
-    robust to point outliers (median is breakdown 50%), and produces
-    output of the same length as the input.
-
-    Trade-off: a genuine real-world *decrease* in the underlying process
-    is mapped to a flat segment by ``cumulative-max``, biasing the fit
-    upward. For series where you expect occasional dips that should be
-    preserved, do your own pre-processing rather than relying on this
-    helper.
+    Used by ``irregular="tolerate"``. Unlike :func:`smooth_to_monotone`, this
+    does **not** apply cumulative-max, so small dips survive and do not get
+    turned into flat shelves that look like saturation.
     """
+
     if window < 1 or window % 2 == 0:
         raise ValueError("smoothing window must be a positive odd integer")
     arr = np.asarray(values, dtype=float)
@@ -45,7 +38,21 @@ def smooth_to_monotone(
         lo = max(0, i - half)
         hi = min(n, i + half + 1)
         smoothed[i] = float(np.median(arr[lo:hi]))
-    return np.maximum.accumulate(smoothed)
+    return smoothed
+
+
+def smooth_to_monotone(
+    values: npt.ArrayLike,
+    *,
+    window: int = 3,
+) -> np.ndarray:
+    """Legacy rolling-median + cumulative-max helper.
+
+    Deprecated for ``analyze_growth`` (use ``irregular="tolerate"`` instead).
+    Kept for direct callers and tests that still want a hard monotone series.
+    """
+
+    return np.maximum.accumulate(rolling_median(values, window=window))
 
 
 def prepare_inputs(
@@ -54,6 +61,7 @@ def prepare_inputs(
     *,
     min_points: int,
     min_relative_range: float = 0.01,
+    require_nondecreasing: bool = True,
 ) -> ArrayPair:
     """Validate the user-facing data contract and normalize time to zero.
 
@@ -63,6 +71,10 @@ def prepare_inputs(
     ill-posed and the result would be a numerical artifact of which
     trivial-parameter fit wins on no information. Pass ``0`` to disable
     the check.
+
+    ``require_nondecreasing`` (default True) enforces the strict v1 monotone
+    contract. Tolerate-mode irregular prep sets this to False after applying
+    its own decline-budget checks.
     """
 
     time_array = np.asarray(time, dtype=float)
@@ -80,11 +92,12 @@ def prepare_inputs(
         raise ValueError("time must be strictly increasing")
     if np.any(value_array <= 0.0):
         raise ValueError("values must be strictly positive")
-    if np.any(np.diff(value_array) < 0.0):
+    if require_nondecreasing and np.any(np.diff(value_array) < 0.0):
         raise ValueError(
             "values are decreasing in places; GrowthShape analyzes growth, not "
             "decline, so a decreasing series is outside its scope. Pass "
-            "allow_smoothing=True to coerce noisy nondecreasing data."
+            "irregular='tolerate' (or deprecated allow_smoothing=True) to admit "
+            "mildly noisy non-monotone data under the soft-monotone path."
         )
     if min_relative_range > 0.0:
         max_value = float(np.max(value_array))

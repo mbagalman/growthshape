@@ -21,15 +21,15 @@ Methodology choices:
   - 200 trials per truth class (logistic / exponential / linear), seeded
   - n in [12, 30], parameters sampled from realistic ranges
   - multiplicative log-normal noise at sigma drawn from [0, 0.10]
-  - allow_smoothing=True so the noisy series is admitted, n_starts=1 and
-    n_boot=0 to keep the experiment under a few minutes
+  - irregular="tolerate" so the noisy series is admitted (soft monotone;
+    no cumulative-max), n_starts=1 and n_boot=0 to keep the experiment
+    under a few minutes
   - "predicted" is argmax(p_exponential, p_linear, p_logistic, p_power_law)
   - "correct" is (predicted == truth_class)
 
 The calibration target is the y=x diagonal: at 0.95 predicted confidence,
 empirical accuracy should also sit near 0.95. Deviations highlight where
-the criterion-derived probability is mis-calibrated -- usually under
-smoothing-related shape distortions on linear inputs.
+the criterion-derived probability is mis-calibrated.
 """
 
 import argparse
@@ -74,7 +74,7 @@ def _generate_one_trial(rng, truth_class):
 
     noisy = clean * np.exp(rng.normal(0.0, sigma, size=n))
     result = analyze_growth(
-        time, noisy, n_boot=0, allow_smoothing=True, n_starts=1
+        time, noisy, n_boot=0, irregular="tolerate", n_starts=1
     )
     weights = {
         "exponential": result.p_exponential,

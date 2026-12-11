@@ -192,7 +192,7 @@ def test_analysis_rejects_non_finite_priors(prior):
         ([0, 1, 2], [1, 2], "same length"),
         ([0, 0, 1, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5, 6, 7, 8], "strictly increasing"),
         ([0, 1, 2, 3, 4, 5, 6, 7], [1, -1, 2, 3, 4, 5, 6, 7], "strictly positive"),
-        ([0, 1, 2, 3, 4, 5, 6, 7], [1, 2, 1.5, 3, 4, 5, 6, 7], "nondecreasing"),
+        ([0, 1, 2, 3, 4, 5, 6, 7], [1, 2, 1.5, 3, 4, 5, 6, 7], "decreasing"),
         ([0, 1, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5, 6, 7], "at least 8"),
     ],
 )

@@ -7,6 +7,7 @@ from ._api import (
     fit_logistic,
     fit_power_law,
 )
+from ._irregular import IrregularityReport
 from ._types import (
     AnalysisAssumptions,
     BootstrapIntervals,
@@ -36,6 +37,7 @@ __all__ = [
     "GrowthAnalysis",
     "IndeterminateReason",
     "Interval",
+    "IrregularityReport",
     "ModelFit",
     "ModelName",
     "Prediction",
@@ -52,5 +54,5 @@ __all__ = [
     "fit_power_law",
 ]
 
-__version__ = "0.1.1"
+__version__ = "0.2.0"
 

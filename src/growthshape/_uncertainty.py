@@ -35,6 +35,7 @@ def bootstrap_logistic_intervals(
     horizons: npt.ArrayLike | None = None,
     confidence: float = 0.90,
     seed: int | None = None,
+    require_nondecreasing: bool = True,
 ) -> BootstrapIntervals:
     """Pair-bootstrap percentile intervals for the logistic K, r, t0, and predictions.
 
@@ -49,7 +50,9 @@ def bootstrap_logistic_intervals(
     if n_boot < 0:
         raise ValueError("n_boot must be non-negative")
 
-    time_norm, values_arr, origin = _prepare_bootstrap_inputs(time, values)
+    time_norm, values_arr, origin = _prepare_bootstrap_inputs(
+        time, values, require_nondecreasing=require_nondecreasing
+    )
 
     horizons_arr = np.asarray(
         horizons if horizons is not None else (), dtype=float
@@ -127,6 +130,7 @@ def bootstrap_predictions(
     n_boot: int = 200,
     confidence: float = 0.9,
     seed: int | None = None,
+    require_nondecreasing: bool = True,
 ) -> list[Interval]:
     """Pair-bootstrap percentile intervals for a single model's predictions.
 
@@ -142,7 +146,9 @@ def bootstrap_predictions(
 
     fitter, curve = _model_fitter_and_curve(model_name)
 
-    time_norm, values_arr, origin = _prepare_bootstrap_inputs(time, values)
+    time_norm, values_arr, origin = _prepare_bootstrap_inputs(
+        time, values, require_nondecreasing=require_nondecreasing
+    )
     pred_times_arr = np.asarray(prediction_times, dtype=float)
     if pred_times_arr.ndim != 1:
         raise ValueError("prediction_times must be a one-dimensional sequence")
@@ -208,6 +214,7 @@ def bootstrap_model_weights(
     n_boot: int = 500,
     confidence: float = 0.90,
     seed: int | None = None,
+    require_nondecreasing: bool = True,
 ) -> WeightIntervals:
     """Pair-bootstrap percentile intervals for the information-criterion
     posterior weights.
@@ -230,7 +237,9 @@ def bootstrap_model_weights(
     if n_boot < 0:
         raise ValueError("n_boot must be non-negative")
 
-    time_norm, values_arr, _origin = _prepare_bootstrap_inputs(time, values)
+    time_norm, values_arr, _origin = _prepare_bootstrap_inputs(
+        time, values, require_nondecreasing=require_nondecreasing
+    )
 
     rng = np.random.default_rng(seed)
     n = len(time_norm)
@@ -330,17 +339,14 @@ def _four_way_weights(
     return tuple(float(p) for p in probabilities)
 
 
-def _prepare_bootstrap_inputs(time, values):
-    """Strict input validation shared between every bootstrap entry point.
+def _prepare_bootstrap_inputs(time, values, *, require_nondecreasing: bool = True):
+    """Input validation shared between every bootstrap entry point.
 
     Routes through :func:`prepare_inputs` so the public bootstrap helpers
     enforce the same growth-only contract that :func:`analyze_growth` does:
-    strictly increasing time, nondecreasing strictly positive finite values,
-    length-matched 1-D sequences. Without this, a direct caller could bypass
-    the package's stated contract and receive intervals that the main analysis
-    would refuse to produce -- and an unsorted ``time`` would make the
-    bootstrap's reported ``t0`` coordinate depend on the arbitrary first
-    element rather than the time origin.
+    strictly increasing time, strictly positive finite values, length-matched
+    1-D sequences. ``require_nondecreasing`` defaults to True; tolerate-mode
+    analyses pass False so soft-monotone series can be resampled.
 
     The bootstrap-specific deviations from ``analyze_growth``'s defaults:
 
@@ -365,6 +371,7 @@ def _prepare_bootstrap_inputs(time, values):
         values_arr,
         min_points=_BOOTSTRAP_MIN_POINTS,
         min_relative_range=0.0,
+        require_nondecreasing=require_nondecreasing,
     )
     # ``prepare_inputs`` validated that time is strictly increasing, so the
     # first element is guaranteed to be the minimum -- a safe origin choice.

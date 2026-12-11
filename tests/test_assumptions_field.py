@@ -65,6 +65,15 @@ def test_assumptions_observation_model_is_log_normal_in_v1():
     assert result.assumptions.observation_model == "log_normal"
 
 
+def test_assumptions_records_irregular_mode():
+    time, values = _logistic_series()
+    strict = analyze_growth(time, values, n_boot=0)
+    tolerate = analyze_growth(time, values, n_boot=0, irregular="tolerate")
+
+    assert strict.assumptions.irregular == "error"
+    assert tolerate.assumptions.irregular == "tolerate"
+
+
 def test_assumptions_is_immutable():
     # frozen=True dataclass; attempting to reassign a field should raise.
     import dataclasses

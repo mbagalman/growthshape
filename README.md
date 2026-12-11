@@ -18,13 +18,16 @@ The "indeterminate" branch is intentional. A real-world series with only a handf
 - The verdict (`accelerating` / `steady` / `leveling off` / `indeterminate`) and a one-line `summary()` you can `print()`.
 - Posterior model weights `p_exponential`, `p_linear`, `p_logistic`, and `p_power_law` as approximate model-comparison evidence (AICc by default, or BIC via `criterion="bic"`, under a shared log-normal observation model). Power-law is a diagnostic-only candidate — it competes for criterion weight but never becomes the preferred verdict; when it wins the result is `indeterminate (reason: power_law_shape)`.
 - When the logistic verdict is the focus, a pair-bootstrap percentile interval for the carrying capacity `K`, the inflection time `t0`, and predicted values at any horizons you supply.
-- A structured `indeterminate_reason` so callers can branch on *why* a verdict is being withheld:
+- A structured `indeterminate_reason` so callers can branch on *why* a verdict is being withheld (irregularity refuses first when `irregular="tolerate"`):
+  - `regime_shift` — a clear step/regime break with no usable single-regime window
+  - `seasonal_structure` — strong periodicity that cannot be safely removed
+  - `excessive_irregularity` — downward moves exceed the soft-monotone decline budget
   - `neither_model_fits` — none of the candidate models (exponential, linear, logistic, power-law) explains the data well on the log scale
   - `power_law_shape` — the data is best described by a power-law shape (`y ≈ a · t^k`), which v1 has no clean verdict for; this catches polynomial growth that would otherwise misclassify as logistic
   - `ambiguous_evidence` — no model is decisively preferred by the chosen criterion
   - `logistic_unidentifiable` — the logistic bend is not pinned down by the observed window
   - `signal_disagreement` — the criterion prefers logistic but the supporting diagnostics (per-capita slope, log-residual curvature, forecast MAE) do not all agree
-  - `fragile_verdict` — the criterion favors a single model but the bootstrap CI on its weight is wider than `max_weight_ci_width` (default 0.40), meaning the verdict could swap under resampling
+  - `fragile_verdict` — the criterion favors a single model but the bootstrap CI on its weight is wider than `max_weight_ci_width` (default 0.40; capped at 0.30 under `irregular="tolerate"`), meaning the verdict could swap under resampling
 - A `Diagnostics.signal_agreement` flag set giving the three supporting signals individually, plus `levelling_off_votes` (0–3) for the aggregate.
 - A `weight_intervals` field on the result with bootstrap percentile intervals on `p_exponential`, `p_linear`, `p_logistic`, and `p_power_law` so the headline confidence number itself comes with a confidence interval.
 - Automatic checks of the log-normal observation assumption: Shapiro-Wilk on the leading-model log-residuals and Ljung-Box for serial correlation, with `Diagnostics.residual_normality_pvalue`, `Diagnostics.residual_autocorr_pvalue`, and human-readable `Diagnostics.assumption_warnings` when either p-value drops below 0.05.
@@ -33,7 +36,7 @@ The "indeterminate" branch is intentional. A real-world series with only a handf
 ## What v1 does not answer
 
 - Whether a real-world process will *actually* saturate. GrowthShape reports the evidence in the data under explicit modeling assumptions, not a guarantee about the future.
-- Automatic verdicts on noisy or non-monotone series under the default input contract. Pass `allow_smoothing=True` to coerce mild noise into the monotone path; see *Input Contract* and *Failure modes* below.
+- Automatic verdicts on noisy or non-monotone series under the default input contract. Pass `irregular="tolerate"` for a detection-first soft path (mild noise, steps, seasonality); see *Input Contract* and *Failure modes* below.
 - A choice between richer S-curve families (Gompertz, Richards, etc.) or a mapped verdict for power-law / other sub-exponential shapes. v1 fits power-law only as a diagnostic competitor; when it wins the result is `indeterminate (reason: power_law_shape)`.
 - A CLI. v1 is library-only.
 
@@ -175,13 +178,13 @@ Run it yourself with `python examples/world_population.py` to see the side-by-si
 
 ## API
 
-### `analyze_growth(time, values, *, prior_exponential=0.5, prior_linear=0.5, prior_logistic=0.5, prior_power_law=0.5, min_points=8, min_fit_quality=0.85, max_weight_ci_width=0.40, criterion="aicc", evidence_strength="strong", allow_smoothing=False, smoothing_window=3, n_starts=8, min_relative_range=0.01, horizons=None, n_boot=500, bootstrap_confidence=0.90, bootstrap_seed=None)`
+### `analyze_growth(time, values, *, prior_exponential=0.5, prior_linear=0.5, prior_logistic=0.5, prior_power_law=0.5, min_points=8, min_fit_quality=0.85, max_weight_ci_width=0.40, criterion="aicc", evidence_strength="strong", irregular="error", allow_smoothing=None, smoothing_window=3, n_starts=8, min_relative_range=0.01, horizons=None, n_boot=500, bootstrap_confidence=0.90, bootstrap_seed=None)`
 
 Runs the full analysis and returns a `GrowthAnalysis` object.
 
 `min_fit_quality` is the log-space R² floor that each candidate model is held to. When *all four* candidates (exponential, linear, logistic, power-law) fall below it, the verdict is forced to `indeterminate` with `indeterminate_reason = "neither_model_fits"`, so an out-of-family series cannot quietly produce a confident-looking split among models that all fit it poorly.
 
-`GrowthAnalysis.indeterminate_reason` is `None` when the verdict is decisive, and otherwise one of the six structured values listed in the [What v1 answers](#what-v1-answers) section above: `"neither_model_fits"`, `"power_law_shape"`, `"ambiguous_evidence"`, `"logistic_unidentifiable"`, `"signal_disagreement"`, or `"fragile_verdict"`.
+`GrowthAnalysis.indeterminate_reason` is `None` when the verdict is decisive, and otherwise one of the structured values listed in the [What v1 answers](#what-v1-answers) section above (including the irregularity reasons `regime_shift`, `seasonal_structure`, and `excessive_irregularity`).
 
 `criterion` selects the information criterion used for the four-way model comparison: `"aicc"` (default) or `"bic"`. AICc applies the standard small-sample correction `+ 2k(k+1)/(n−k−1)` on top of AIC; for the typical input sizes GrowthShape sees (n = 8–30) the correction is meaningful and matches the small-sample-regression literature's recommendation. The two criteria pick the same model on clean data with a clear winner; on borderline cases AICc tends to penalize the higher-parameter logistic / power-law candidates more strongly than BIC at small n.
 
@@ -195,7 +198,7 @@ Runs the full analysis and returns a `GrowthAnalysis` object.
 
 Below the threshold the verdict is forced to `indeterminate (reason: ambiguous_evidence)`. The default `"strong"` is intentionally conservative: a leading weight of 0.85 is *suggestive* of accelerating / leveling off / steady, but it is not a verdict you should bet on, and GrowthShape says so. Pass `evidence_strength="positive"` if you want the looser threshold; pass `"decisive"` if you want only very-high-confidence verdicts.
 
-`allow_smoothing` opens GrowthShape to noisy real-world data. With the default `False`, the v1 input contract requires strict nondecreasing values and any downward blip raises `ValueError`. Setting `allow_smoothing=True` runs a rolling-median smoother (window `smoothing_window`, default 3) followed by a cumulative-max pass that enforces the nondecreasing post-condition the rest of the library assumes. The smoothed series — not the raw input — is what gets stored on `result.input_values`, what `predict()` and `plot()` see, and what the bootstrap resamples; this keeps the entire analysis in one consistent coordinate. The transformation is recorded in `result.transform_log` so the action is auditable. Trade-off: a *genuine* downward move in the underlying process is mapped to a flat segment by `cumulative-max`, biasing the fit upward — for series where you expect occasional real dips, do your own pre-processing instead.
+`irregular` controls admission of messy inputs. The default `"error"` keeps the strict contract (any downward blip raises `ValueError`). Pass `irregular="tolerate"` for a detection-first pipeline: rolling-median denoise **without** cumulative-max, a soft decline budget, jump/rate-change regime-break detection (analyze the last regime when long enough, else `indeterminate (reason: regime_shift)`), and periodogram seasonality handling (deseasonalize when the period is clear, else `indeterminate (reason: seasonal_structure)`). Actions are recorded on `result.irregularity` and `result.transform_log`. Fragility is also stricter under tolerate mode (effective `max_weight_ci_width` capped at 0.30). `allow_smoothing=True` remains as a deprecated shim for `irregular="tolerate"`.
 
 `n_starts` controls the multi-start optimization on the logistic fit only (other models have well-behaved likelihood surfaces and don't need it). The optimizer is run from `n_starts` diverse initial guesses sweeping across plausible K and `t0` values, and the lowest-RSS solution wins. Default 8. The bootstrap path inside `analyze_growth` always uses single-start because each resample is similar enough to the data that multi-start would just multiply the bootstrap cost without finding meaningfully better fits. Multi-start matters most for pathological cases where the inflection sits well outside the observed window with a high growth rate — single-start can land in a worse local minimum there. Pass `n_starts=1` to opt out for performance.
 
@@ -223,7 +226,7 @@ Fits the power-law model `y = a * (t + 1)**k` via OLS in log-log space and retur
 
 ## Input Contract
 
-Version 1 assumes:
+Default (`irregular="error"`) assumes:
 
 - `time` and `values` are one-dimensional sequences of equal length
 - `time` is strictly increasing
@@ -231,22 +234,24 @@ Version 1 assumes:
 - `values` is nondecreasing
 - at least 8 observations are provided for `analyze_growth`
 
+With `irregular="tolerate"`, the nondecreasing requirement is replaced by a soft decline budget after optional rolling-median denoise; step and seasonal structure are detected first and either repaired (last regime / deseasonalize) or refused with a structured indeterminate reason.
+
 ## How calibrated are these probabilities?
 
 The headline number after a verdict — `(logistic, 0.95 confidence)` and similar — is the BIC/AICc-derived posterior weight on the winning model. For that number to mean what it says, the empirical accuracy at any given confidence level should approximately match: at 0.90 predicted confidence, GrowthShape should be right about 90% of the time.
 
-[examples/calibration.py](https://github.com/mbagalman/growthshape/blob/main/examples/calibration.py) generates calibration evidence by running 900 seeded synthetic trials (300 each from logistic / exponential / linear, with random parameters and multiplicative log-normal noise at sigma in [0, 0.10], routed through `allow_smoothing=True`), recording the predicted model and its weight, and binning by confidence to compute empirical accuracy. The result, saved to [docs/calibration.png](https://github.com/mbagalman/growthshape/blob/main/docs/calibration.png):
+[examples/calibration.py](https://github.com/mbagalman/growthshape/blob/main/examples/calibration.py) generates calibration evidence by running 900 seeded synthetic trials (300 each from logistic / exponential / linear, with random parameters and multiplicative log-normal noise at sigma in [0, 0.10], routed through `irregular="tolerate"`), recording the predicted model and its weight, and binning by confidence to compute empirical accuracy. The result, saved to [docs/calibration.png](https://github.com/mbagalman/growthshape/blob/main/docs/calibration.png):
 
 ![GrowthShape calibration plot](https://raw.githubusercontent.com/mbagalman/growthshape/main/docs/calibration.png)
 
-Reading the plot:
+Reading the plot (regenerated under the soft-monotone tolerate path — no cumulative-max; 900 trials, seed 0):
 
-- **Aggregated (solid blue):** roughly tracks the `y = x` diagonal in the well-populated mid-confidence range (0.7–0.9). At very high confidence (0.95+, the rightmost bin with 425 trials) the empirical accuracy is ~89%, slightly below the predicted 95%+ — there is a real ~6 point under-calibration when GrowthShape commits decisively. The low-confidence bins on the left have small populations (n in single digits to ~30) and noisy estimates.
-- **Logistic (red):** every trial lands in the 0.95+ bin and is correctly classified — GrowthShape is essentially never wrong about a true logistic shape, even noisy.
-- **Exponential (orange dashed):** tracks the diagonal in the populated bins, with the bulk of mass in the 0.85–0.97 range. 92% accuracy overall.
-- **Linear (green dashed):** consistently below the diagonal. Linear data with multiplicative noise + cumulative-max smoothing (T-15) gets misclassified ~48% of the time as logistic or power-law shape. This is the smoothing trade-off the *Failure modes* section calls out: cumulative-max maps real downward dips to flat segments, which look saturating to the logistic / power-law fits. The miscalibration is real and documented; if your domain has noisy linear-like data, prefer your own pre-processing over `allow_smoothing=True`.
+- **Aggregated (solid blue):** overall argmax accuracy ~81% across the three truth classes.
+- **Logistic (red):** 100% argmax-correct in this run — the soft path no longer mutilates S-curves the way cumulative-max did.
+- **Exponential (orange dashed):** ~89% argmax-correct under mild multiplicative noise.
+- **Linear (green dashed):** still the hardest class (~53% argmax-correct). Removing cumulative-max fixed the old “flatten dips into false saturation shelves” failure mode for many mild-noise cases, but noisy linear series can still land on power-law / exponential weights; prefer reading `preferred_model` together with `indeterminate_reason` rather than argmax alone.
 
-The right way to read the plot is "GrowthShape's high-confidence verdicts are mostly right, with a few-percent under-calibration at the top, and a real failure mode for noise-dominated linear inputs". Pair the probability with the structured indeterminate reasons (`signal_disagreement`, `fragile_verdict`, `power_law_shape`, `neither_model_fits`) for a full picture; the probability alone, even at 0.95+, is not the whole story.
+Pair the probability with the structured indeterminate reasons (`regime_shift`, `seasonal_structure`, `excessive_irregularity`, `signal_disagreement`, `fragile_verdict`, `power_law_shape`, `neither_model_fits`) for a full picture; the probability alone, even at 0.95+, is not the whole story.
 
 To re-run on your own machine: `python examples/calibration.py` (requires the `[plot]` extra). The script prints a per-class accuracy table to stdout and writes the figure to `docs/calibration.png` by default.
 
@@ -266,9 +271,9 @@ GrowthShape's input contract is intentionally narrow and its candidate model spa
 
 **Signature.** A series with one or more abrupt changes — for example, flat for half the window followed by exponential growth.
 
-**Library response.** Triggers `indeterminate (reason: neither_model_fits)` even at the default threshold, because none of the four candidates can capture the discontinuity: log-space R² lands around 0.55–0.77 for all of them.
+**Library response.** Under the default strict contract the whole series often yields a poor fit (`neither_model_fits`) or a misleading shape. With `irregular="tolerate"`, GrowthShape scores log-difference jumps and left/right growth-rate changes: if the post-break window still has enough points it analyzes that last regime only; otherwise it returns `indeterminate (reason: regime_shift)`.
 
-**Mitigation.** None within v1. Subset the data to a single regime and re-analyze, or wait for change-point support.
+**Mitigation.** Prefer `irregular="tolerate"`, or subset to a single regime yourself before calling.
 
 ### Very short series (`n < 8`)
 
@@ -282,9 +287,17 @@ GrowthShape's input contract is intentionally narrow and its candidate model spa
 
 **Signature.** Real-world noisy data where some adjacent observations have `y_{i+1} < y_i`.
 
-**Library response.** By default, hard `ValueError` whose message frames the rejection as a scope issue ("GrowthShape analyzes growth, not decline; a decreasing series is outside its scope") and points at the smoothing escape hatch. Pass `allow_smoothing=True` and GrowthShape runs a rolling-median plus cumulative-max smoother to coerce the input to monotone before fitting.
+**Library response.** By default, hard `ValueError` whose message frames the rejection as a scope issue and points at `irregular="tolerate"`. In tolerate mode GrowthShape applies rolling-median denoise **without** cumulative-max, then enforces a decline budget. Mild dips are admitted; large total downward movement returns `indeterminate (reason: excessive_irregularity)`.
 
-**Mitigation.** Use `analyze_growth(time, values, allow_smoothing=True)`. The transformation is recorded in `result.transform_log` so the action is auditable. The smoother is parameter-free aside from `smoothing_window` (default 3, must be a positive odd integer); for very noisy data try `smoothing_window=5`. The trade-off is that genuine real-world *decreases* in the underlying process are flattened by `cumulative-max` — if your data has real dips you want preserved, do your own pre-processing.
+**Mitigation.** Use `analyze_growth(time, values, irregular="tolerate")`. Inspect `result.irregularity` and `result.transform_log`. For very noisy data try `smoothing_window=5`. Deprecated alias: `allow_smoothing=True`.
+
+### Seasonality
+
+**Signature.** Periodic oscillation around a growth trend (e.g. quarterly cycles).
+
+**Library response.** Default strict mode usually rejects or mis-fits. With `irregular="tolerate"`, a periodogram peak is used to estimate a period; if at least two clear cycles exist, a multiplicative seasonal adjustment is applied before fitting. Strong but ambiguous seasonality returns `indeterminate (reason: seasonal_structure)`.
+
+**Mitigation.** Pass `irregular="tolerate"`, or deseasonalize upstream when you already know the period.
 
 ### Flat data with no growth signal
 

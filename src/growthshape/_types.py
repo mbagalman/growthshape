@@ -2,9 +2,12 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Literal, NamedTuple
+from typing import TYPE_CHECKING, Literal, NamedTuple
 
 import numpy as np
+
+if TYPE_CHECKING:
+    from ._irregular import IrregularityReport
 
 # Public type aliases. ``ModelName`` is the set of model identifiers any
 # ModelFit can carry (the four candidate models that compete on BIC/AICc).
@@ -16,6 +19,9 @@ import numpy as np
 ModelName = Literal["exponential", "linear", "logistic", "power_law"]
 PreferredModel = Literal["exponential", "linear", "logistic", "indeterminate"]
 IndeterminateReason = Literal[
+    "regime_shift",
+    "seasonal_structure",
+    "excessive_irregularity",
     "neither_model_fits",
     "power_law_shape",
     "ambiguous_evidence",
@@ -198,6 +204,8 @@ class AnalysisAssumptions:
       model competition: ``"aicc"`` (default) or ``"bic"``.
     * ``evidence_strength`` -- the named band the leading-weight threshold
       came from: ``"positive"``, ``"strong"`` (default), or ``"decisive"``.
+    * ``irregular`` -- ``"error"`` (strict default contract) or
+      ``"tolerate"`` (detection-first soft path).
 
     Fields fixed in v1 (recorded so future versions can change them
     without breaking forward consumers):
@@ -212,6 +220,7 @@ class AnalysisAssumptions:
     evidence_strength: str
     candidate_models: tuple[str, ...]
     observation_model: str
+    irregular: str = "error"
 
 
 @dataclass(frozen=True)
@@ -237,6 +246,7 @@ class GrowthAnalysis:
     input_values: np.ndarray
     time_origin: float
     transform_log: tuple[str, ...]
+    irregularity: IrregularityReport | None = None
 
     def __post_init__(self) -> None:
         # Freeze the captured inputs so callers cannot mutate them out from
@@ -335,6 +345,7 @@ class GrowthAnalysis:
             n_boot=n_boot,
             confidence=ci,
             seed=seed,
+            require_nondecreasing=self.irregularity is None,
         )
         predictions = []
         for i, interval in enumerate(intervals):

@@ -8,6 +8,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 (no changes yet)
 
+## [0.2.0] - 2026-12-10
+
+### Added
+
+- `irregular="error"|"tolerate"` on `analyze_growth`: detection-first soft path for mild noise, regime steps, and seasonality while keeping the strict default contract.
+- New indeterminate reasons: `regime_shift`, `seasonal_structure`, `excessive_irregularity`.
+- Public `IrregularityReport` on `GrowthAnalysis.irregularity` with route, scores, and transform notes.
+- `AnalysisAssumptions.irregular` records which admission mode was used.
+
+### Changed
+
+- Tolerate mode uses rolling-median denoise **without** cumulative-max, plus a decline budget (fixes the old ~48% noisy-linear misclassification pattern from cummax flattening).
+- Fragility gate is stricter under tolerate mode (effective `max_weight_ci_width` capped at 0.30).
+- `allow_smoothing=True` is a deprecated shim for `irregular="tolerate"`.
+
 ## [0.1.1] - 2026-12-10
 
 ### Changed

@@ -124,8 +124,8 @@ def test_decreasing_data_error_explains_scope_not_just_contract():
     # Must communicate scope, not just "contract violation".
     assert "GrowthShape analyzes growth" in msg
     assert "outside its scope" in msg
-    # Should also point users at the smoothing escape hatch.
-    assert "allow_smoothing" in msg
+    # Should also point users at the irregular tolerate escape hatch.
+    assert "irregular" in msg or "allow_smoothing" in msg
 
 
 def test_decreasing_data_message_does_not_appear_for_smoothed_input():

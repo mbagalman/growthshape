@@ -93,8 +93,11 @@ A `(low, point, high)` triple for the predicted value at a given future time. Th
 ### Multi-start optimization
 Running the nonlinear optimizer from multiple diverse initial guesses and keeping the lowest-RSS solution. Used in the logistic fit only; the other candidates have well-behaved likelihood surfaces. Default `n_starts=8`. Matters for pathological cases where the inflection sits well outside the observed window — single-start can land in a worse local minimum.
 
-### Cumulative-max smoothing
-The pre-fit transformation GrowthShape applies when `allow_smoothing=True`: a rolling median (window 3 by default) followed by `np.maximum.accumulate` to enforce the nondecreasing post-condition. The trade-off: genuine downward moves in the underlying process become flat segments. Recorded in `result.transform_log` for auditability.
+### `irregular="tolerate"`
+Opt-in admission mode for messy inputs. Runs detection-first routing: rolling-median denoise without cumulative-max, soft decline budget, Chow-style regime breaks, and periodogram seasonality. Prefer this over the deprecated `allow_smoothing=True` shim. Recorded on `result.irregularity` and `result.transform_log`.
+
+### Soft monotone / decline budget
+Under tolerate mode, small downward dips are allowed if total downward movement and the worst single relative dip stay below documented thresholds. Exceeding the budget yields `indeterminate (reason: excessive_irregularity)` instead of inventing flat shelves via cumulative-max.
 
 ## Result fields and shapes
 
@@ -108,7 +111,10 @@ The result of fitting a single model: parameters, fitted values, log-likelihood,
 The supporting evidence collected once per `analyze_growth` call: per-capita slope (with t-stat and p-value), log-residual curvature (with t-stat and p-value), forward-chaining forecast diagnostics for each model, the `signal_agreement` flag set, the assumption-test p-values, and the warning tuples.
 
 ### `AnalysisAssumptions`
-A structured record of the methodological choices GrowthShape actually used for the call: the information criterion, the evidence-strength band, the candidate model identifiers, and the observation model. Lets a downstream consumer reproduce or audit without re-deriving from passed arguments.
+A structured record of the methodological choices GrowthShape actually used for the call: the information criterion, the evidence-strength band, the candidate model identifiers, the observation model, and the irregular mode. Lets a downstream consumer reproduce or audit without re-deriving from passed arguments.
+
+### `IrregularityReport`
+Structured detector output under `irregular="tolerate"`: route taken, scores, optional break index / seasonal period, and whether the pipeline forced an indeterminate reason.
 
 ### `transform_log`
-A tuple of strings on `GrowthAnalysis` describing pre-fit transformations applied to the input. Currently only used by `allow_smoothing` (T-15); designed to be extensible for future transforms.
+A tuple of strings on `GrowthAnalysis` describing pre-fit transformations applied to the input (denoise, last-regime subset, deseasonalize, etc.).

@@ -16,15 +16,19 @@
 - Immediate release work: publish to PyPI via the existing Trusted Publishing
   workflow (`.github/workflows/release.yml`), triggered by a GitHub Release.
 
-### Suggested post-0.1 backlog
+### Suggested post-0.2 backlog
 
 - CLI for CSV-driven workflows.
 - Richer sigmoidal families (Gompertz, Richards).
-- Stronger calibration / honesty under `allow_smoothing=True`.
 - Domain priors or hard bounds on carrying capacity `K`.
-- End-to-end tests that fire `signal_disagreement` and noisy `fragile_verdict`.
+- Further calibration of seasonal/step detectors on real panels.
 - Coverage and typecheck jobs in CI; community files (`CONTRIBUTING`,
   `SECURITY`, `CITATION.cff`).
+
+### Done in 0.2.0
+
+- `irregular="tolerate"` soft-monotone path (no cumulative-max), regime and
+  seasonality routing, tighter fragility under tolerate mode.
 
 ## Project Goal (original MVP framing)
 

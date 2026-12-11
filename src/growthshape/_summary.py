@@ -18,6 +18,18 @@ _VERDICT_LABEL = {
 
 
 _INDETERMINATE_NOTE = {
+    "regime_shift": (
+        "A clear regime / step break was detected and no usable single-regime "
+        "window remains for a growth-shape verdict."
+    ),
+    "seasonal_structure": (
+        "Strong seasonal structure was detected but could not be safely removed "
+        "from this series."
+    ),
+    "excessive_irregularity": (
+        "Downward moves or volatility exceed the soft-monotone decline budget "
+        "for a reliable growth-shape verdict."
+    ),
     "neither_model_fits": (
         "None of the candidate models (exponential, linear, logistic, power-law) "
         "explains this data well on the log scale."

@@ -46,6 +46,9 @@ def test_indeterminate_reason_literal_membership_in_precedence_order():
     # Order matches the precedence chain in analyze_growth -- not a typing
     # constraint, but a useful documentation invariant.
     expected = (
+        "regime_shift",
+        "seasonal_structure",
+        "excessive_irregularity",
         "neither_model_fits",
         "power_law_shape",
         "ambiguous_evidence",
